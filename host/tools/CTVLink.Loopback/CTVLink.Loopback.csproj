@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>CTVLink.Loopback</RootNamespace>
+    <AssemblyName>ctvloop</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CTVLink.Core\CTVLink.Core.csproj" />
+    <ProjectReference Include="..\..\src\CTVLink.Protocol\CTVLink.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\out\bin\Release')">
+    <Content Include="..\..\native\out\bin\Release\*.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <Content Include="..\..\native\out\bin\Release\ffprobe.exe" CopyToOutputDirectory="PreserveNewest" Visible="false"
+             Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\out\bin\Release\ffprobe.exe')" />
+  </ItemGroup>
+</Project>

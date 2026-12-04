@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">视连 CTVLink</string>
+    <string name="waiting">等待电脑连接…</string>
+    <string name="pair_code">配对码</string>
+    <string name="no_audio">未检测到音频</string>
+</resources>

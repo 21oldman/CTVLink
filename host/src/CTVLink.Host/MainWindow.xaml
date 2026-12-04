@@ -1,0 +1,596 @@
+<Window x:Class="CTVLink.Host.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="视连 CTVLink — 电脑投屏到电视" Height="700" Width="1000"
+        MinHeight="580" MinWidth="880"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource BgBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!--
+            ComboBox 必须自带模板。
+
+            WPF 默认模板的背景来自系统主题，不理会 Setter 里的 Background，
+            于是深色主题下会画成白底；而 Foreground 被我们设成了浅色（#E8EAED），
+            结果是「白底浅字」——文字其实在，但完全看不见，用户只会觉得「选不了」。
+
+            这里显式给一套深色模板，背景/文字/下拉项全部可控。
+        -->
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                        <Setter Property="Padding" Value="9,6" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Bd" Background="Transparent"
+                                            Padding="{TemplateBinding Padding}" CornerRadius="3">
+                                        <ContentPresenter />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource BorderBrush2}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1" CornerRadius="4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter Grid.Column="0"
+                                                      Margin="{TemplateBinding Padding}"
+                                                      Content="{TemplateBinding SelectionBoxItem}"
+                                                      ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                                      VerticalAlignment="Center"
+                                                      HorizontalAlignment="Left" />
+                                    <Path Grid.Column="1" Data="M0,0 L4,4 L8,0"
+                                          Stroke="{TemplateBinding Foreground}" StrokeThickness="1.2"
+                                          Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <ToggleButton Grid.ColumnSpan="2" Focusable="False"
+                                                  Background="Transparent" BorderThickness="0"
+                                                  IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border Background="Transparent" />
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                </Grid>
+                            </Border>
+                            <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Border Background="{StaticResource PanelBrush}"
+                                        BorderBrush="{StaticResource BorderBrush2}"
+                                        BorderThickness="1" CornerRadius="4"
+                                        MinWidth="{TemplateBinding ActualWidth}" Margin="0,4,0,0">
+                                    <ScrollViewer MaxHeight="280">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="NavItem" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="bd" Background="Transparent" CornerRadius="6" Padding="14,10">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF242832" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF1E3A5F" />
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush2}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Margin" Value="0,14,0,6" />
+        </Style>
+
+        <Style TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="Transparent"
+                                BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1"
+                                CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF242832" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#FF1B2A3F" />
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="{StaticResource BgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏 -->
+        <Grid Grid.Row="0" Margin="24,18,24,10">
+            <StackPanel>
+                <TextBlock FontSize="24" FontWeight="SemiBold">
+                    <Run Text="视连" /><Run Text=" CTVLink" FontSize="15" Foreground="#5B8DEF" FontWeight="Bold" />
+                </TextBlock>
+                <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                    <TextBlock Text="局域网投屏 · 电脑 → 电视" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Text="  ·  V1.0.1" Foreground="#5B8DEF" FontWeight="SemiBold" />
+                </StackPanel>
+            </StackPanel>
+
+            <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                    BorderThickness="1" CornerRadius="14" Padding="14,6">
+                <StackPanel Orientation="Horizontal">
+                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{StaticResource MutedBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsStreaming}" Value="True">
+                                        <Setter Property="Fill" Value="{StaticResource OkBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 主体 -->
+        <Grid Grid.Row="1" Margin="24,0,24,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="184" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧导航 -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,16,0" Padding="10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0">
+                        <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Content="设备"
+                                     IsChecked="{Binding IsDevicesPage, Mode=OneWay}"
+                                     Command="{Binding ShowDevicesCommand}" />
+                        <RadioButton Style="{StaticResource NavItem}" GroupName="nav" Content="设置"
+                                     IsChecked="{Binding IsSettingsPage, Mode=OneWay}"
+                                     Command="{Binding ShowSettingsCommand}" />
+                    </StackPanel>
+
+                    <TextBlock Grid.Row="2" Foreground="{StaticResource MutedBrush}" FontSize="11"
+                               TextWrapping="Wrap" LineHeight="17"
+                               Text="协议 v1&#x0a;控制 47820 · 媒体 47821&#x0a;发现 47822" />
+                </Grid>
+            </Border>
+
+            <!-- 右侧内容 -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 设备页 -->
+                <Grid Grid.Row="0" Visibility="{Binding IsDevicesPage, Converter={StaticResource BoolToVis}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <TextBlock Text="附近的电视" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Content="刷新" HorizontalAlignment="Right" Command="{Binding RefreshCommand}" />
+                    </Grid>
+
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Padding="10">
+                        <Grid>
+                            <ListBox x:Name="DeviceList" ItemsSource="{Binding Devices}"
+                                     SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                                     Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Model}" Foreground="{StaticResource MutedBrush}"
+                                                           Margin="0,2,0,0" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding AddressText}" FontFamily="Consolas"
+                                                               Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                                    <TextBlock Text=" · " Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                                    <TextBlock Text="{Binding CapsText}" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="10"
+                                                    Padding="10,4" Background="#FF16181D">
+                                                <TextBlock Text="{Binding StatusText}" FontSize="11"
+                                                           Foreground="{Binding StatusColor}" />
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+
+                            <TextBlock Text="正在搜索…请确保电视与电脑在同一局域网，或用下方手工添加"
+                                       Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="360"
+                                       TextAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Devices.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="2" Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox Grid.Column="0" Text="{Binding ManualAddress, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="跨网段兜底：输入 192.168.1.20 或 192.168.1.20:47822" />
+                        <Button Grid.Column="1" Content="手工添加" Margin="8,0,0,0"
+                                Command="{Binding AddManualCommand}" />
+                        <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" MinWidth="120"
+                                Margin="12,0,0,0" Content="{Binding CastButtonText}"
+                                Command="{Binding CastCommand}" />
+                    </Grid>
+                </Grid>
+
+                <!-- 设置页 -->
+                <Border Grid.Row="0" Style="{StaticResource Card}"
+                        Visibility="{Binding IsSettingsPage, Converter={StaticResource BoolToVis}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel MaxWidth="620" HorizontalAlignment="Left">
+                            <TextBlock Text="投屏设置" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Text="停止投屏后可修改设置"
+                                       Foreground="{StaticResource MutedBrush}" FontSize="11" />
+
+                            <!-- 投屏进行中的锁定提示：设置项全部 IsEnabled=false，这里给出明确原因 -->
+                            <Border Background="#FFF4E5" BorderBrush="#FFD8A8" BorderThickness="1"
+                                    CornerRadius="6" Padding="12,9" Margin="0,10,0,4"
+                                    Visibility="{Binding IsStreaming, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                               Foreground="#B45309" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBlock Text="投屏进行中，设置项已锁定。停止投屏后才能修改，修改后重新投屏生效。"
+                                               Foreground="#8A4B08" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="采集方式" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding CaptureBackendOptions}"
+                                      SelectedIndex="{Binding CaptureBackendIndex, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}">
+                                <ComboBox.ToolTip>
+                                    <ToolTip>自动：优先 WGC，失败依次降级 DXGI、GDI
+WGC：Windows 图形捕获，支持全屏独占程序和窗口投屏，指针原生跟随
+DXGI：Desktop Duplication，兼容性最好，但不支持独占全屏
+GDI：最后兜底，帧率很低</ToolTip>
+                                </ComboBox.ToolTip>
+                            </ComboBox>
+
+                            <TextBlock Text="投屏内容" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding CaptureTargetOptions}"
+                                      SelectedIndex="{Binding CaptureTargetIndex, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}">
+                                <ComboBox.ToolTip>
+                                    <ToolTip>整屏：投整个显示器
+单个窗口：只投所选窗口（需要 WGC 采集方式）</ToolTip>
+                                </ComboBox.ToolTip>
+                            </ComboBox>
+
+                            <ComboBox ItemsSource="{Binding WindowOptions}" DisplayMemberPath="Title"
+                                      SelectedItem="{Binding SelectedWindow, Mode=TwoWay}"
+                                      Margin="0,6,0,0"
+                                      IsEnabled="{Binding CanPickWindow}">
+                                <ComboBox.ToolTip>
+                                    <ToolTip>选择要投屏的窗口</ToolTip>
+                                </ComboBox.ToolTip>
+                            </ComboBox>
+                            <Button Content="刷新窗口列表" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                    Command="{Binding RefreshWindowsCommand}"
+                                    IsEnabled="{Binding CanPickWindow}" />
+                            <TextBlock Text="提示：窗口投屏必须使用 WGC，选择窗口后采集方式会自动切到 WGC。"
+                                       Foreground="{StaticResource MutedBrush}" FontSize="11"
+                                       Margin="0,4,0,0" TextWrapping="Wrap" />
+
+                            <TextBlock Text="分辨率" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding ResolutionOptions}"
+                                      SelectedIndex="{Binding ResolutionIndex, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}" />
+
+                            <TextBlock Text="画面适配" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding AspectOptions}"
+                                      SelectedIndex="{Binding AspectIndex, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}">
+                                <ComboBox.ToolTip>
+                                    <ToolTip>完整：保持电脑比例，宽屏桌面不丢边缘（多余处留黑边）
+填满：裁剪填满电视，边缘会被切掉</ToolTip>
+                                </ComboBox.ToolTip>
+                            </ComboBox>
+
+                            <TextBlock Text="帧率" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding FpsOptions}"
+                                      SelectedItem="{Binding SelectedFps, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}" />
+
+                            <Grid Margin="0,14,0,0">
+                                <TextBlock Text="码率" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="{Binding BitrateText}" HorizontalAlignment="Right"
+                                           Foreground="{StaticResource TextBrush}" />
+                            </Grid>
+                            <Slider Minimum="2000" Maximum="45000" TickFrequency="1000"
+                                    Value="{Binding BitrateKbps, Mode=TwoWay}"
+                                    IsEnabled="{Binding CanEditSettings}" Margin="0,6,0,0" />
+
+                            <TextBlock Text="编码质量" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding EncodeQualityOptions}"
+                                      SelectedIndex="{Binding EncodeQualityIndex, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}">
+                                <ComboBox.ToolTip>
+                                    <ToolTip>质量优先：同码率下画面更清晰，编码耗时略高（推荐）
+平衡：兼顾清晰度与开销
+速度优先：编码最快，但大面积渐变/文字场景容易发糊</ToolTip>
+                                </ComboBox.ToolTip>
+                            </ComboBox>
+
+                            <TextBlock Text="编码器" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding Encoders}" DisplayMemberPath="Label"
+                                      SelectedIndex="{Binding SelectedEncoderIndex, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}" />
+
+                            <CheckBox Content="转发电脑声音到电视" Margin="0,18,0,0"
+                                      IsChecked="{Binding AudioEnabled, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanEditSettings}" />
+
+                            <Grid Margin="0,14,0,0">
+                                <TextBlock Text="音画偏移（正=声音晚出，负=声音早出）"
+                                           Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Text="{Binding AudioOffsetText}" HorizontalAlignment="Right"
+                                           Foreground="{StaticResource TextBrush}" />
+                            </Grid>
+                            <Slider Minimum="-200" Maximum="200" TickFrequency="10"
+                                    Value="{Binding AudioOffsetMs, Mode=TwoWay}"
+                                    IsEnabled="{Binding CanEditSettings}" Margin="0,6,0,0" />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <CheckBox Content="加密传输" IsChecked="{Binding EncryptionEnabled, Mode=TwoWay}"
+                                          IsEnabled="False" />
+                                <TextBlock Text="（v1 未实现，仅保留配置项）" Foreground="{StaticResource MutedBrush}"
+                                           Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" />
+                            </StackPanel>
+
+                            <Button Content="保存设置" HorizontalAlignment="Left" Margin="0,22,0,0"
+                                    Command="{Binding SaveSettingsCommand}" />
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- 状态卡片 -->
+                <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,12,0,0"
+                        Visibility="{Binding IsStreaming, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <TextBlock Text="投屏状态" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Content="停止投屏" HorizontalAlignment="Right"
+                                    Command="{Binding StopCommand}" />
+                        </Grid>
+
+                        <UniformGrid Grid.Row="1" Columns="4">
+                            <StackPanel Margin="0,0,12,10">
+                                <TextBlock Text="分辨率" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusResolution}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,10">
+                                <TextBlock Text="帧率" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusFps}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,10">
+                                <TextBlock Text="码率" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusBitrate}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,10">
+                                <TextBlock Text="延迟 RTT" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusLatency}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="丢包" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusLoss}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="音画偏差" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusDrift}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,12,0">
+                                <TextBlock Text="编码耗时" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <TextBlock Text="{Binding StatusEncode}" FontSize="14" Margin="0,2,0,0" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="解码耗时 / 音频" Foreground="{StaticResource MutedBrush}" FontSize="11" />
+                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                    <TextBlock Text="{Binding StatusDecode}" FontSize="14" />
+                                    <TextBlock Text=" / " FontSize="14" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock Text="{Binding StatusAudio}" FontSize="14" />
+                                </StackPanel>
+                            </StackPanel>
+                        </UniformGrid>
+                    </Grid>
+                </Border>
+
+                <!-- 错误条 -->
+                <Border Grid.Row="2" Margin="0,10,0,0" CornerRadius="6" Padding="12,8"
+                        Background="#FF3A1D1D" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
+                        Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" Foreground="#FFFCA5A5"
+                                   Margin="0,0,28,0" />
+                        <Button Content="✕" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Padding="4,0" BorderThickness="0" Background="Transparent"
+                                Command="{Binding DismissErrorCommand}" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- 底栏 -->
+        <TextBlock Grid.Row="2" Margin="24,0,24,12" Foreground="{StaticResource MutedBrush}" FontSize="11"
+                   Text="提示：首次投屏会把电脑所有应用的声音转发到电视，可在设置里关闭。" />
+
+        <!-- 配对浮层 -->
+        <Grid Grid.RowSpan="3" Background="#C0000000"
+              Visibility="{Binding PinVisible, Converter={StaticResource BoolToVis}}">
+            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                    BorderThickness="1" CornerRadius="10" Padding="24" Width="380"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="输入配对码" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Margin="0,6,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap">
+                        <Run Text="请在电视 " />
+                        <Run Text="{Binding PinTarget, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                        <Run Text=" 上查看 6 位配对码并输入。" />
+                    </TextBlock>
+
+                    <TextBox Margin="0,16,0,0" FontSize="24" MaxLength="6" HorizontalContentAlignment="Center"
+                             FontFamily="Consolas" Text="{Binding PinInput, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Text="{Binding PinError}" Foreground="{StaticResource DangerBrush}" Margin="0,8,0,0"
+                               TextWrapping="Wrap" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+                        <Button Content="取消" Command="{Binding CancelPinCommand}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="确定" Margin="10,0,0,0"
+                                Command="{Binding SubmitPinCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 版权 -->
+        <TextBlock Grid.Row="2" Margin="24,0,24,10" HorizontalAlignment="Right"
+                   Foreground="{StaticResource MutedBrush}" FontSize="11" Opacity="0.75"
+                   Text="2026.Powered by 21oldman with AI" />
+
+        <!-- 首次音频隐私提示 -->
+        <Grid Grid.RowSpan="3" Background="#C0000000"
+              Visibility="{Binding PrivacyVisible, Converter={StaticResource BoolToVis}}">
+            <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush2}"
+                    BorderThickness="1" CornerRadius="10" Padding="24" Width="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="声音转发提示" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="20"
+                               Text="投屏时会把电脑上所有应用的声音转发到电视。如果不想让电视播放声音，可以随时在设置里关闭音频，或在系统音量里静音。" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                        <Button Content="取消" Command="{Binding CancelPrivacyCommand}" />
+                        <Button Style="{StaticResource PrimaryButton}" Content="知道了，开始投屏"
+                                Margin="10,0,0,0" Command="{Binding AcceptPrivacyCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

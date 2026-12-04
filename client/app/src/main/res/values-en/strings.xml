@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 英文环境显示 CTVLink；中文环境（values/strings.xml）显示「视连」 -->
+    <string name="app_name">视连 CTVLink</string>
+</resources>

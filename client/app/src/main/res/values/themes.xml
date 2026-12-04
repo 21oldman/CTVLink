@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.CTVLink" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF0B0D10</item>
+        <item name="android:colorAccent">#FF3B82F6</item>
+        <item name="android:navigationBarColor">#FF0B0D10</item>
+        <item name="android:statusBarColor">#FF0B0D10</item>
+    </style>
+
+    <style name="Theme.CTVLink.Fullscreen" parent="Theme.CTVLink">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowBackground">#FF000000</item>
+    </style>
+
+</resources>

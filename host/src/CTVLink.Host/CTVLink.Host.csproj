@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- DPI 感知见 app.manifest：未声明会导致高 DPI 下采集坐标错位（电视顶部绿边） -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>CTVLink.Host</RootNamespace>
+    <AssemblyName>CTVLink.Host</AssemblyName>
+    <!-- WPF 的 XmlLanguage/绑定文化解析依赖真实 ICU，不能用 InvariantGlobalization -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- 文件属性/任务栏悬浮提示里显示的品牌名 -->
+    <Product>视连 CTVLink</Product>
+    <AssemblyTitle>视连 CTVLink</AssemblyTitle>
+    <Company>21oldman</Company>
+    <Description>电脑投屏到电视</Description>
+    <Copyright>2026.Powered by 21oldman with AI</Copyright>
+    <Version>1.0.1</Version>
+    <AssemblyVersion>1.0.1.0</AssemblyVersion>
+    <FileVersion>1.0.1.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 托盘图标运行时从输出目录读取，需要随程序一起发布 -->
+    <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CTVLink.Core\CTVLink.Core.csproj" />
+    <ProjectReference Include="..\CTVLink.Protocol\CTVLink.Protocol.csproj" />
+  </ItemGroup>
+
+  <!-- 原生 DLL 与 FFmpeg 运行时：由 CMake 产物直接带过来，不经过 NuGet -->
+  <ItemGroup Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\out\bin\Release')">
+    <Content Include="..\..\native\out\bin\Release\*.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="CTVLink.Host.app" />
+
+  <!--
+    DPI 感知必须声明为 PerMonitorV2。
+
+    这台开发机是 150% 缩放（物理 3440x1440，逻辑 2293x960）。未声明 DPI 感知时：
+      · GetSystemMetrics / EnumDisplayMonitors 返回逻辑尺寸（2293x960）；
+      · 而采集矩形若按物理坐标给出，BitBlt 会请求超出画布的区域，
+        超出部分不被拷贝，转换到 NV12 后色度平面为 0 —— 电视上表现为顶部一条绿边。
+
+    声明之后系统不再做 DPI 虚拟化，采集坐标与真实像素一一对应。
+  -->
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/PM</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+    </windowsSettings>
+  </application>
+
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 / 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+</assembly>
