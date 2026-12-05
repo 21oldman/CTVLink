@@ -173,11 +173,33 @@ public sealed class BitratePolicy : IBitratePolicy
         if (starving && !warmingUp && _starveSinceMs != 0
             && now - _starveSinceMs >= 2000 && current.BitrateKbps > 3000)
         {
+            /* 先分清是"带宽喂不动"还是"电视解不动"。
+             *
+             * 两者都会表现为 recv < sent，但药方完全相反：
+             *   带宽不足 → 降码率（帧本身编得动，只是送不过去）
+             *   解码跟不上 → 降帧率（送得过去，但电视渲染不过来）
+             *
+             * 判据：UDP 链路带宽不足必然伴随丢包（lost 高）；
+             * 若 lost 很低而 decQ 偏高，就是电视端的解码/渲染瓶颈。
+             *
+             * 原先一律降码率，实测电视解码慢时把 20000 砍到 9000 毫无改善 ——
+             * 码率根本不是瓶颈，白糊一场。 */
+            bool decodeBound = sample.DecQueue >= 6 || sample.DecMs > 22.0;
+            if (decodeBound && current.Fps > 30)
+            {
+                next.Fps = Math.Max(30, current.Fps / 2);
+                LastDecisionChanged = next.Fps != current.Fps;
+                if (LastDecisionChanged) { ResetHolds(); _starveSinceMs = 0; }
+                LastReason = $"starving-decode recv={sample.RecvFps:F1} sent={sample.SentFps:F1} " +
+                             $"decQ={sample.DecQueue} decMs={sample.DecMs:F1} {current.Fps}->{next.Fps}fps";
+                return next;
+            }
+
             next.BitrateKbps = (int)Math.Max(3000, current.BitrateKbps * 0.75);
             ClampBitrate(next, level);
             LastDecisionChanged = next.BitrateKbps != current.BitrateKbps;
             if (LastDecisionChanged) { ResetHolds(); _starveSinceMs = 0; }
-            LastReason = $"starving recv={sample.RecvFps:F1} sent={sample.SentFps:F1} " +
+            LastReason = $"starving-bandwidth recv={sample.RecvFps:F1} sent={sample.SentFps:F1} " +
                          $"{current.BitrateKbps}->{next.BitrateKbps}";
             return next;
         }
