@@ -99,6 +99,19 @@ public sealed class CastSession : IAsyncDisposable
     private volatile bool _stopping;
     private volatile bool _mediaRun;
     private volatile bool _forceKey;
+
+    /* 场景切换检测用的包大小滑动平均。
+     *
+     * QSV/NVENC 这些硬件编码器不做场景分析（h264_qsv 没有 sc_threshold 参数），
+     * 镜头一切换，新场景的第一帧只能当普通 P 帧硬编 —— 它参考的是完全不同的画面，
+     * 编码器拿现有码率编不动，出来就是一片块。
+     *
+     * 但编码器「编不动」这件事有客观表征：这一包的体积会显著大于平时。
+     * 用滑动平均做基线，超阈值就认为发生了场景切换，下一帧强制 IDR。
+     * 代价是多一个关键帧（约 2~3 帧的码率），换来的是切换瞬间不再糊。 */
+    private double _pktSizeAvg;
+    private long _sceneSwitches;
+    private long _lastSceneSwitchMs;
     private int _reconnecting;
 
     private TcpControlChannel? _ctl;
@@ -794,6 +807,34 @@ public sealed class CastSession : IAsyncDisposable
                 using (frame)
                 {
                     framesOut++;
+
+                    /* 场景切换检测：非关键帧的包体积突然远超基线 → 下一帧强制 IDR。
+                     *
+                     * 阈值定在 4 倍、且两次触发至少间隔 2 秒。
+                     * 一开始用 2.5 倍，实测快速运动（视频里的镜头摇移、窗口拖动）
+                     * 也会被误判，10 秒内插了 4 个 IDR —— I 帧体积是 P 帧的十几倍，
+                     * 结果码率飙高、电视解码跟不上（decQ 冲到 8），自适应反而降档到 30fps。
+                     * 宁可漏判也不能误判：漏判的代价是切换瞬间糊一下，
+                     * 误判的代价是持续降档。 */
+                    if (!frame.IsKey && frame.Data.Length > 0)
+                    {
+                        if (_pktSizeAvg <= 0)
+                            _pktSizeAvg = frame.Data.Length;
+                        else
+                        {
+                            long sinceLast = NowMs() - _lastSceneSwitchMs;
+                            if (frame.Data.Length > _pktSizeAvg * 4.0
+                                && _pktSizeAvg > 512
+                                && sinceLast > 2000)
+                            {
+                                _forceKey = true;
+                                _sceneSwitches++;
+                                _lastSceneSwitchMs = NowMs();
+                            }
+                            _pktSizeAvg = _pktSizeAvg * 0.95 + frame.Data.Length * 0.05;
+                        }
+                    }
+
                     try
                     {
                         uint ts = (uint)(frame.PtsMs > 0 ? frame.PtsMs : NowMs());
@@ -820,7 +861,7 @@ public sealed class CastSession : IAsyncDisposable
             }
 
             if ((Interlocked.Read(ref _iterations) & 63) == 0)
-                _diag = $"enc={enc.Name} iter={_iterations} capOk={capOk} encTrue={encTrue} out={framesOut} lastCap={lastCapture} pktErr={(_pktError.Length == 0 ? "none" : _pktError)} sent={_sink?.DatagramsSent} sendErr={_sink?.SendErrors} cap2send={_capToSendMs}ms(max={_capToSendMaxMs}) intv={_frameIntervalMs} skip={_throttleSkips} policy=[{_lastPolicyReason}]";
+                _diag = $"enc={enc.Name} iter={_iterations} capOk={capOk} encTrue={encTrue} out={framesOut} lastCap={lastCapture} pktErr={(_pktError.Length == 0 ? "none" : _pktError)} sent={_sink?.DatagramsSent} sendErr={_sink?.SendErrors} cap2send={_capToSendMs}ms(max={_capToSendMaxMs}) intv={_frameIntervalMs} skip={_throttleSkips} scene={_sceneSwitches} policy=[{_lastPolicyReason}]";
         }
     }
 
