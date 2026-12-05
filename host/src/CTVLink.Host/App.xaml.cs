@@ -13,6 +13,25 @@ public partial class App : System.Windows.Application
             // 无人值守自检：不开窗口，直接跑 发现→配对→开流，结束后退出。
             // WinExe 没有控制台，结果写文件 + 退出码，便于 CI / 手工验证。
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            /* 全局异常捕获。
+             *
+             * 之前 Host 偶尔静默退出，日志停在最后一条 stats，事件日志里也没有
+             * WER 记录 —— 说明不是硬崩溃，而是异常被某处吞掉后进程结束。
+             * 把三条路径都记下来，下次退出时能直接看到原因。 */
+            DispatcherUnhandledException += (_, ex) =>
+            {
+                UiLog.Write($"UNHANDLED(UI): {ex.Exception.GetType().Name}: {ex.Exception.Message}");
+                UiLog.Write(ex.Exception.ToString());
+            };
+            AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+            {
+                UiLog.Write($"UNHANDLED(DOMAIN) terminating={ex.IsTerminating}: {ex.ExceptionObject}");
+            };
+            TaskScheduler.UnobservedTaskException += (_, ex) =>
+            {
+                UiLog.Write($"UNHANDLED(TASK): {ex.Exception}");
+            };
             var ip = e.Args.FirstOrDefault(a => a.StartsWith("--ip=", StringComparison.OrdinalIgnoreCase))?[5..]
                      ?? "127.0.0.1";
             var seconds = 8;
@@ -30,6 +49,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        UiLog.Write("app: startup");
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
@@ -54,5 +74,14 @@ public partial class App : System.Windows.Application
                 q.Start();
             }
         }
+    }
+
+    /* 进程退出前最后一条日志。
+     * 配合 OnClosing / ExitApp 的日志，能区分「托盘菜单退出」「--exit-after」
+     * 和「异常导致退出」三种情况。 */
+    protected override void OnExit(ExitEventArgs e)
+    {
+        UiLog.Write($"app: OnExit code={e.ApplicationExitCode}");
+        base.OnExit(e);
     }
 }

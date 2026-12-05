@@ -126,20 +126,29 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        /* 关窗口 ≠ 退出程序，只是收进托盘。
+         *
+         * 原来这里漏了 e.Cancel = true —— 用户点右上角 X 之后窗口真的销毁了，
+         * 而 ShutdownMode=OnExplicitShutdown 下没有窗口的 WPF 进程会跟着结束，
+         * 投屏直接断掉。表现就是「莫名其妙 Host 自己退出了」。
+         *
+         * 真正的退出只有一条路：托盘菜单「退出」→ ExitApp()。 */
         if (!_exitRequested)
         {
-            _exitRequested = true;
-            ShutdownTray();
-            try { _vm.Shutdown(); } catch { }
+            e.Cancel = true;
+            Hide();
+            UiLog.Write("window: closing -> hidden to tray");
             return;
         }
 
+        UiLog.Write("window: closing (exit requested)");
         ShutdownTray();
         try { _vm.Shutdown(); } catch { }
     }
 
     private void ExitApp()
     {
+        UiLog.Write("app: exit via tray menu");
         _exitRequested = true;
         Dispatcher.Invoke(() =>
         {
