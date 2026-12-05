@@ -47,19 +47,8 @@ class SessionController(private val appContext: Context) : ControlServer.Listene
                 scheduler?.onFrame(frame)
             }
         },
-        /* 补齐窗口 200ms、最多 12 帧在途。
-         *
-         * 原来 120ms：NACK 最快 30ms 一轮发出，Host 收到要 ~8ms（RTT 16 的一半），
-         * 重传再 8ms 回来 —— 理论 46ms 够用。但实际有排队：Host 侧 HandleNack
-         * 走 Task.Run 进线程池、电视端 tick 也是 30ms 粒度，
-         * 再加上一帧几十个分片里往往缺的不止一个，一轮补不齐要等下一轮。
-         * 120ms 下经常是"最后一轮 NACK 还在路上，帧已经被判超时丢掉了"。
-         *
-         * 200ms 相当于 12 帧，配合 maxFrames=12 才不会因为槽位不足而误丢。
-         * 代价是极端情况下延迟上限从 120ms 升到 200ms，但只在真的丢片时才触发，
-         * 正常链路（lost=0）完全不受影响。 */
-        maxFrames = 12,
-        timeoutMs = 200,
+        maxFrames = 8,
+        timeoutMs = 120,
     )
 
     private var decoder: VideoDecoder? = null
