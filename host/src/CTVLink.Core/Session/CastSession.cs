@@ -1279,17 +1279,23 @@ public sealed class CastSession : IAsyncDisposable
         var sink = _sink;
         if (nackCache is null || sink is null) return;
 
-        _ = Task.Run(() =>
+        /* 同步发送，不再走 Task.Run。
+         *
+         * 重传是延迟最敏感的路径：电视端 200ms 补齐窗口里，NACK 往返占掉一半。
+         * 原来每次 NACK 都 Task.Run 丢进线程池，编码线程和 UI 线程忙的时候
+         * 排队几毫秒到几十毫秒不等 —— 这点延迟正好卡在补齐窗口边缘，
+         * 表现为"偶尔还是有马赛克"。
+         *
+         * 一轮 NACK 最多 64 个分片（约 83KB），同步发出去不到 1ms，
+         * 控制通道本来也不是延迟敏感路径，直接发更划算。 */
+        foreach (var idx in nack.FragIdxs)
         {
-            foreach (var idx in nack.FragIdxs)
+            if (idx is < 0 or > ushort.MaxValue) continue;
+            if (nackCache.TryGet(nack.FrameId, (ushort)idx, out var datagram))
             {
-                if (idx is < 0 or > ushort.MaxValue) continue;
-                if (nackCache.TryGet(nack.FrameId, (ushort)idx, out var datagram))
-                {
-                    try { sink.Send(datagram.Span); } catch (ObjectDisposedException) { return; }
-                }
+                try { sink.Send(datagram.Span); } catch (ObjectDisposedException) { return; }
             }
-        });
+        }
     }
 
     private void OnControlDisconnected()
