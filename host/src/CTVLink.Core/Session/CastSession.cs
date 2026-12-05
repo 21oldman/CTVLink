@@ -1159,8 +1159,22 @@ public sealed class CastSession : IAsyncDisposable
         if (!enc.Reconfigure(next)) return;
 
         _cfg = next;
-        PostReconfig(next);
-        _forceKey = true; // 新参数下立刻给一个 IDR，避免电视用旧参数集解新流
+
+        /* 只有分辨率或编码格式变化才需要通知电视重建解码器 + 强制 IDR。
+         *
+         * 帧率/码率变化时 enc.Reconfigure 已经生效，电视端不需要做任何事：
+         * MediaCodec 的解码能力与帧率无关，RenderScheduler 按 pts 调度也不依赖 fps。
+         *
+         * 原先无条件下发 StreamReconfig 并置 _forceKey，导致自适应每次把 60 降到 30
+         * 都触发一次解码器重建（黑屏 0.2~0.5 秒）+ 一个多余的 IDR。 */
+        bool sizeChanged = next.Width != current.Width
+                        || next.Height != current.Height
+                        || next.Codec != current.Codec;
+        if (sizeChanged)
+        {
+            PostReconfig(next);
+            _forceKey = true; // 新分辨率下立刻给一个 IDR，避免电视用旧参数集解新流
+        }
     }
 
     private void RaiseStats(StatsMessage? msg)

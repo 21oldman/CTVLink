@@ -309,9 +309,16 @@ class SessionController(private val appContext: Context) : ControlServer.Listene
         val s = surface
         if (s == null || decoder == null) return
 
-        // 幂等：相同参数的重配直接忽略。
-        // 对端可能因重传/策略抖动重复下发，如果每次都重建解码器，画面会反复黑掉。
-        val key = "${msg.width}x${msg.height}@${msg.fps}/${msg.codec}"
+        /* 幂等 key **不含 fps**。
+         *
+         * 原先是 "WxH@fps/codec"，结果自适应只把帧率从 60 降到 30 时 key 也变了，
+         * 电视端就完整重建了一次解码器（release + configure + 等 IDR），黑屏 0.2~0.5 秒。
+         * 用户感受就是「有时候会黑屏然后帧率掉到 30」—— 黑屏正是这次重建造成的。
+         *
+         * 帧率只影响出帧节奏，MediaCodec 的解码能力与帧率无关，
+         * RenderScheduler 也是按 pts 调度、不依赖 fps，所以帧率/码率变化完全不需要重建解码器。
+         * 只有分辨率或编码格式变了才必须重建。 */
+        val key = "${msg.width}x${msg.height}/${msg.codec}"
         if (key == lastReconfigKey && decoder != null) {
             return
         }
